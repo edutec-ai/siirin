@@ -1,0 +1,1683 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SIRIIN v2 — Sistema de Reconocimiento e Identificación Inclusiva</title>
+
+<!-- QR Scanner -->
+<script src="https://unpkg.com/html5-qrcode/minified/html5-qrcode.min.js"></script>
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<!-- Google Fonts -->
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;700&family=DM+Serif+Display&display=swap" rel="stylesheet">
+
+<style>
+/* ══════════════════════════════════════════════════
+   TOKENS Y VARIABLES
+══════════════════════════════════════════════════ */
+:root {
+  --bg          : #F7F7F5;
+  --surface     : #FFFFFF;
+  --border      : #E8E8E4;
+  --text-main   : #1A1A18;
+  --text-sub    : #6B6B66;
+  --text-light  : #ADADAA;
+  --radius      : 20px;
+  --radius-sm   : 10px;
+  --shadow      : 0 4px 24px rgba(0,0,0,0.08);
+  --shadow-lg   : 0 12px 48px rgba(0,0,0,0.14);
+  --transition  : all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Colores SIRIIN por condición */
+  --c-sordo     : #0074D9;
+  --c-ciego     : #F5C518;
+  --c-autismo   : #9B59B6;
+  --c-sordociego: #27AE60;
+  --c-movilidad : #E74C3C;
+  --c-cognitivo : #E67E22;
+  --c-psicosocial: #2FBFDE;
+  --c-hipoacusia: #1ABC9C;
+  --c-baja-vision: #F39C12;
+  --c-lenguaje  : #E91E8C;
+  --c-default   : #95A5A6;
+}
+
+/* ══════════════════════════════════════════════════
+   RESET Y BASE
+══════════════════════════════════════════════════ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'DM Sans', sans-serif;
+  background: var(--bg);
+  color: var(--text-main);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ══════════════════════════════════════════════════
+   LAYOUT
+══════════════════════════════════════════════════ */
+.app {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 100vh;
+}
+
+/* ══════════════════════════════════════════════════
+   HEADER
+══════════════════════════════════════════════════ */
+.header {
+  background: var(--text-main);
+  padding: 16px 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+.header-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.header-logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #0074D9, #27AE60, #F5C518, #9B59B6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+}
+
+.header-title {
+  font-family: 'DM Serif Display', serif;
+  font-size: 22px;
+  color: #fff;
+  letter-spacing: -0.3px;
+}
+
+.header-sub {
+  font-size: 11px;
+  color: rgba(255,255,255,0.45);
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  margin-top: 1px;
+}
+
+.header-nav {
+  display: flex;
+  gap: 4px;
+}
+
+.nav-btn {
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: rgba(255,255,255,0.55);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.nav-btn:hover, .nav-btn.active {
+  background: rgba(255,255,255,0.1);
+  color: #fff;
+}
+
+/* ══════════════════════════════════════════════════
+   MAIN CONTENT
+══════════════════════════════════════════════════ */
+.main {
+  padding: 32px;
+  max-width: 1200px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+/* ══════════════════════════════════════════════════
+   SCREENS
+══════════════════════════════════════════════════ */
+.screen { display: none; }
+.screen.active { display: block; }
+
+/* ══════════════════════════════════════════════════
+   SCREEN: IDENTIFICACIÓN
+══════════════════════════════════════════════════ */
+.id-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  align-items: start;
+}
+
+/* Panel izquierdo — scanner */
+.scanner-panel {
+  background: var(--surface);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+
+.scanner-header {
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.scanner-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #27AE60;
+  animation: blink 2s infinite;
+}
+
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+.scanner-title {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--text-main);
+}
+
+.scanner-body {
+  padding: 24px;
+}
+
+#qr-reader {
+  border-radius: 12px;
+  overflow: hidden;
+  background: #000;
+}
+
+#qr-reader video { border-radius: 12px; }
+
+/* Separador "o" */
+.o-sep {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0;
+  color: var(--text-light);
+  font-size: 12px;
+}
+.o-sep::before, .o-sep::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+/* Búsqueda manual */
+.manual-input {
+  display: flex;
+  gap: 8px;
+}
+
+.manual-input input {
+  flex: 1;
+  padding: 10px 14px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 14px;
+  color: var(--text-main);
+  background: var(--bg);
+  transition: var(--transition);
+  outline: none;
+}
+
+.manual-input input:focus {
+  border-color: var(--text-main);
+  background: var(--surface);
+}
+
+.btn-buscar {
+  padding: 10px 18px;
+  background: var(--text-main);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.btn-buscar:hover { background: #333; }
+
+/* Perfiles demo */
+.demo-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text-light);
+  margin-bottom: 10px;
+}
+
+.demo-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.demo-chip {
+  padding: 5px 12px;
+  border-radius: 20px;
+  border: 1.5px solid var(--border);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: var(--transition);
+  color: var(--text-main);
+  background: var(--surface);
+}
+
+.demo-chip:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+}
+
+/* ══════════════════════════════════════════════════
+   PANEL DERECHO — PERFIL
+══════════════════════════════════════════════════ */
+.perfil-panel {
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: var(--shadow-lg);
+  transition: var(--transition);
+  position: relative;
+}
+
+.perfil-waiting {
+  background: var(--surface);
+  border: 2px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 60px 32px;
+  text-align: center;
+  color: var(--text-light);
+}
+
+.perfil-waiting-icon { font-size: 48px; margin-bottom: 16px; }
+.perfil-waiting-text { font-size: 15px; line-height: 1.6; }
+
+/* Perfil activo */
+.perfil-activo {
+  display: none;
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: var(--shadow-lg);
+  animation: slideIn 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@keyframes slideIn {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.perfil-color-bar {
+  height: 8px;
+  width: 100%;
+}
+
+.perfil-hero {
+  padding: 28px 28px 20px;
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+}
+
+.perfil-avatar {
+  width: 72px;
+  height: 72px;
+  border-radius: 16px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 3px solid rgba(255,255,255,0.8);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+}
+
+.perfil-avatar-placeholder {
+  width: 72px;
+  height: 72px;
+  border-radius: 16px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32px;
+  background: rgba(255,255,255,0.25);
+  border: 3px solid rgba(255,255,255,0.4);
+}
+
+.perfil-info { flex: 1; }
+
+.perfil-nombre {
+  font-family: 'DM Serif Display', serif;
+  font-size: 26px;
+  color: #fff;
+  line-height: 1.1;
+  text-shadow: 0 2px 8px rgba(0,0,0,0.2);
+}
+
+.perfil-condicion-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 4px 10px;
+  background: rgba(255,255,255,0.2);
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  backdrop-filter: blur(4px);
+}
+
+.perfil-code {
+  font-size: 11px;
+  color: rgba(255,255,255,0.55);
+  margin-top: 4px;
+  font-family: 'DM Mono', monospace;
+  letter-spacing: 1px;
+}
+
+.perfil-body {
+  background: var(--surface);
+  padding: 20px 28px 24px;
+}
+
+.perfil-section-title {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  color: var(--text-light);
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.perfil-detalle {
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--text-sub);
+  margin-bottom: 20px;
+}
+
+.perfil-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 20px;
+}
+
+.perfil-tag {
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--bg);
+  color: var(--text-sub);
+  border: 1px solid var(--border);
+}
+
+.perfil-acciones {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-accion {
+  flex: 1;
+  min-width: 120px;
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border);
+  background: var(--bg);
+  color: var(--text-main);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: var(--transition);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.btn-accion:hover {
+  background: var(--text-main);
+  color: #fff;
+  border-color: var(--text-main);
+  transform: translateY(-1px);
+}
+
+.btn-accion.primary {
+  background: var(--text-main);
+  color: #fff;
+  border-color: var(--text-main);
+}
+
+.btn-accion.primary:hover { background: #333; }
+
+/* Audio indicator */
+.audio-wave {
+  display: none;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 12px;
+  background: rgba(39, 174, 96, 0.1);
+  border-radius: 20px;
+  margin-top: 12px;
+}
+
+.audio-wave.playing { display: flex; }
+
+.wave-bar {
+  width: 3px;
+  height: 14px;
+  background: #27AE60;
+  border-radius: 2px;
+  animation: wave 0.8s ease-in-out infinite;
+}
+.wave-bar:nth-child(2) { animation-delay: 0.1s; height: 20px; }
+.wave-bar:nth-child(3) { animation-delay: 0.2s; height: 16px; }
+.wave-bar:nth-child(4) { animation-delay: 0.3s; height: 22px; }
+.wave-bar:nth-child(5) { animation-delay: 0.4s; height: 12px; }
+
+@keyframes wave {
+  0%, 100% { transform: scaleY(0.5); }
+  50% { transform: scaleY(1); }
+}
+
+.audio-wave-text {
+  font-size: 11px;
+  color: #27AE60;
+  font-weight: 600;
+  margin-left: 6px;
+}
+
+/* ══════════════════════════════════════════════════
+   ASISTENTE IA
+══════════════════════════════════════════════════ */
+.ia-panel {
+  margin-top: 24px;
+  background: var(--surface);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  box-shadow: var(--shadow);
+  grid-column: 1 / -1;
+}
+
+.ia-header {
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ia-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.ia-badge {
+  padding: 3px 8px;
+  background: linear-gradient(135deg, #6C3483, #0074D9);
+  color: #fff;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+
+.ia-nota {
+  font-size: 11px;
+  color: var(--text-light);
+}
+
+.ia-chat {
+  padding: 20px 24px;
+  max-height: 280px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ia-msg {
+  display: flex;
+  gap: 10px;
+  animation: fadeMsg 0.3s ease;
+}
+
+@keyframes fadeMsg {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.ia-msg-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #6C3483, #0074D9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.ia-msg-user .ia-msg-avatar {
+  background: var(--bg);
+  border: 1.5px solid var(--border);
+  order: 2;
+}
+
+.ia-bubble {
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  max-width: 85%;
+}
+
+.ia-msg-bot .ia-bubble {
+  background: var(--bg);
+  color: var(--text-main);
+  border: 1px solid var(--border);
+  border-top-left-radius: 4px;
+}
+
+.ia-msg-user {
+  flex-direction: row-reverse;
+}
+
+.ia-msg-user .ia-bubble {
+  background: var(--text-main);
+  color: #fff;
+  border-top-right-radius: 4px;
+}
+
+.ia-thinking {
+  display: none;
+  align-items: center;
+  gap: 10px;
+  padding: 0 24px 16px;
+}
+
+.ia-thinking.visible { display: flex; }
+
+.thinking-dots span {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-light);
+  animation: dot 1.2s infinite;
+}
+
+.thinking-dots span:nth-child(2) { animation-delay: 0.2s; }
+.thinking-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes dot {
+  0%, 100% { opacity: 0.3; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1); }
+}
+
+.ia-input-row {
+  padding: 16px 24px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  gap: 8px;
+}
+
+.ia-input {
+  flex: 1;
+  padding: 10px 14px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 14px;
+  color: var(--text-main);
+  background: var(--bg);
+  outline: none;
+  transition: var(--transition);
+}
+
+.ia-input:focus { border-color: var(--text-main); background: #fff; }
+.ia-input:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.ia-send {
+  padding: 10px 18px;
+  background: var(--text-main);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.ia-send:hover { background: #333; }
+.ia-send:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.ia-chips {
+  padding: 0 24px 16px;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ia-chip {
+  padding: 5px 12px;
+  border: 1.5px solid var(--border);
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-sub);
+  background: var(--surface);
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.ia-chip:hover {
+  border-color: var(--text-main);
+  color: var(--text-main);
+  background: var(--bg);
+}
+
+/* ══════════════════════════════════════════════════
+   SCREEN: DASHBOARD
+══════════════════════════════════════════════════ */
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.stat-card {
+  background: var(--surface);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  padding: 20px 24px;
+  box-shadow: var(--shadow);
+  transition: var(--transition);
+}
+
+.stat-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
+
+.stat-number {
+  font-family: 'DM Serif Display', serif;
+  font-size: 36px;
+  color: var(--text-main);
+  line-height: 1;
+  margin-bottom: 4px;
+}
+
+.stat-label {
+  font-size: 12px;
+  color: var(--text-light);
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+}
+
+.stat-delta {
+  font-size: 12px;
+  color: #27AE60;
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+.charts-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin-bottom: 24px;
+}
+
+.chart-card {
+  background: var(--surface);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  padding: 24px;
+  box-shadow: var(--shadow);
+}
+
+.chart-title {
+  font-weight: 600;
+  font-size: 14px;
+  margin-bottom: 20px;
+  color: var(--text-main);
+}
+
+/* ══════════════════════════════════════════════════
+   SCREEN: HISTORIAL
+══════════════════════════════════════════════════ */
+.historial-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+.historial-title {
+  font-family: 'DM Serif Display', serif;
+  font-size: 24px;
+}
+
+.btn-export {
+  padding: 8px 16px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: var(--transition);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-export:hover { background: var(--text-main); color: #fff; border-color: var(--text-main); }
+
+.historial-table-wrap {
+  background: var(--surface);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+
+.historial-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.historial-table th {
+  padding: 12px 16px;
+  text-align: left;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--text-light);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.historial-table td {
+  padding: 14px 16px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-main);
+}
+
+.historial-table tr:last-child td { border-bottom: none; }
+.historial-table tr:hover td { background: var(--bg); }
+
+.condicion-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+}
+
+/* ══════════════════════════════════════════════════
+   GUÍA DE COLORES
+══════════════════════════════════════════════════ */
+.colores-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.color-card {
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.color-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); }
+
+.color-swatch {
+  height: 80px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32px;
+}
+
+.color-info {
+  background: var(--surface);
+  padding: 12px 14px;
+  border-top: 1px solid var(--border);
+}
+
+.color-name {
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--text-main);
+  margin-bottom: 2px;
+}
+
+.color-desc {
+  font-size: 11px;
+  color: var(--text-sub);
+  line-height: 1.4;
+}
+
+/* ══════════════════════════════════════════════════
+   TOAST
+══════════════════════════════════════════════════ */
+.toast {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  background: var(--text-main);
+  color: #fff;
+  padding: 12px 20px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0;
+  transform: translateY(10px);
+  transition: var(--transition);
+  pointer-events: none;
+  z-index: 999;
+  max-width: 320px;
+}
+
+.toast.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ══════════════════════════════════════════════════
+   RESPONSIVE
+══════════════════════════════════════════════════ */
+@media (max-width: 900px) {
+  .id-grid { grid-template-columns: 1fr; }
+  .ia-panel { grid-column: 1; }
+  .dashboard-grid { grid-template-columns: repeat(2, 1fr); }
+  .charts-grid { grid-template-columns: 1fr; }
+  .main { padding: 16px; }
+  .header { padding: 12px 16px; }
+  .header-nav { display: none; }
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- HEADER -->
+  <header class="header">
+    <div class="header-brand">
+      <div class="header-logo">🤝</div>
+      <div>
+        <div class="header-title">SIRIIN</div>
+        <div class="header-sub">Sistema de Reconocimiento e Identificación Inclusiva</div>
+      </div>
+    </div>
+    <nav class="header-nav">
+      <button class="nav-btn active" onclick="goTo('identificacion', this)">Identificación</button>
+      <button class="nav-btn" onclick="goTo('dashboard', this)">Dashboard</button>
+      <button class="nav-btn" onclick="goTo('historial', this)">Historial</button>
+      <button class="nav-btn" onclick="goTo('colores', this)">Guía de colores</button>
+    </nav>
+  </header>
+
+  <!-- MAIN -->
+  <main class="main">
+
+    <!-- ══ SCREEN: IDENTIFICACIÓN ══════════════════════ -->
+    <div class="screen active" id="screen-identificacion">
+
+      <div class="id-grid">
+
+        <!-- Scanner panel -->
+        <div class="scanner-panel">
+          <div class="scanner-header">
+            <div class="scanner-dot"></div>
+            <span class="scanner-title">Escáner de carné</span>
+          </div>
+          <div class="scanner-body">
+            <div id="qr-reader" style="width:100%"></div>
+
+            <div class="o-sep">o ingresa el código manualmente</div>
+
+            <div class="manual-input">
+              <input type="text" id="codigo-manual" placeholder="Ej: SIRIIN001" 
+                onkeydown="if(event.key==='Enter') buscarManual()">
+              <button class="btn-buscar" onclick="buscarManual()">Buscar</button>
+            </div>
+
+            <div style="margin-top: 20px;">
+              <div class="demo-label">Perfiles de demo — toca para ver</div>
+              <div class="demo-chips" id="demo-chips"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Perfil panel -->
+        <div>
+          <div class="perfil-panel" id="perfil-waiting">
+            <div class="perfil-waiting">
+              <div class="perfil-waiting-icon">👁</div>
+              <div class="perfil-waiting-text">
+                Esperando escaneo...<br>
+                <span style="color: var(--text-light); font-size: 13px;">
+                  Acerca un carné QR o selecciona un perfil de demo
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="perfil-activo" id="perfil-activo">
+            <div class="perfil-color-bar" id="perfil-bar"></div>
+            <div id="perfil-hero-bg" style="padding: 0;">
+              <div class="perfil-hero" id="perfil-hero">
+                <div class="perfil-avatar-placeholder" id="perfil-avatar">🧑</div>
+                <div class="perfil-info">
+                  <div class="perfil-nombre" id="perfil-nombre">—</div>
+                  <div class="perfil-condicion-badge" id="perfil-condicion-badge">
+                    <span id="perfil-condicion-icon">●</span>
+                    <span id="perfil-condicion-texto">—</span>
+                  </div>
+                  <div class="perfil-code" id="perfil-code">—</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="perfil-body">
+              <div class="perfil-section-title">Perfil e indicaciones</div>
+              <div class="perfil-detalle" id="perfil-detalle">—</div>
+
+              <div class="perfil-section-title">Etiquetas clave</div>
+              <div class="perfil-tags" id="perfil-tags"></div>
+
+              <div class="audio-wave" id="audio-wave">
+                <div class="wave-bar"></div>
+                <div class="wave-bar"></div>
+                <div class="wave-bar"></div>
+                <div class="wave-bar"></div>
+                <div class="wave-bar"></div>
+                <span class="audio-wave-text">Leyendo perfil en voz alta...</span>
+              </div>
+
+              <div class="perfil-acciones">
+                <button class="btn-accion" onclick="toggleVoz()">🔊 Audio</button>
+                <button class="btn-accion" onclick="scrollToIA()">💬 Consultar IA</button>
+                <button class="btn-accion primary" onclick="registrarAcceso()">✓ Registrar acceso</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div><!-- .id-grid -->
+
+      <!-- Asistente IA -->
+      <div class="ia-panel" id="ia-panel">
+        <div class="ia-header">
+          <div class="ia-title">
+            <span>🤖</span>
+            <span>Asistente SIRIIN</span>
+            <span class="ia-badge">IA · Claude Haiku</span>
+          </div>
+          <span class="ia-nota">Pregunta cómo atender a esta persona</span>
+        </div>
+        <div class="ia-chat" id="ia-chat">
+          <div class="ia-msg ia-msg-bot">
+            <div class="ia-msg-avatar">🤖</div>
+            <div class="ia-bubble">
+              Hola. Soy el asistente SIRIIN. Cuando identifiques a una persona, 
+              puedo orientarte sobre cómo comunicarte, apoyarla o adaptar el entorno. 
+              ¿En qué te puedo ayudar?
+            </div>
+          </div>
+        </div>
+        <div class="ia-thinking" id="ia-thinking">
+          <div class="ia-msg-avatar" style="width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#6C3483,#0074D9);display:flex;align-items:center;justify-content:center;">🤖</div>
+          <div class="thinking-dots">
+            <span></span><span></span><span></span>
+          </div>
+        </div>
+        <div class="ia-chips" id="ia-chips">
+          <button class="ia-chip" onclick="preguntarIA('¿Cómo debo comunicarme con esta persona?')">¿Cómo comunicarme?</button>
+          <button class="ia-chip" onclick="preguntarIA('¿Qué ajustes necesito hacer en el entorno?')">¿Qué ajustes al entorno?</button>
+          <button class="ia-chip" onclick="preguntarIA('¿Cómo puedo apoyar su proceso de aprendizaje?')">¿Cómo apoyar su aprendizaje?</button>
+          <button class="ia-chip" onclick="preguntarIA('¿Qué NO debo hacer con esta persona?')">¿Qué NO hacer?</button>
+        </div>
+        <div class="ia-input-row">
+          <input class="ia-input" type="text" id="ia-input" 
+            placeholder="Escribe tu pregunta sobre cómo atender a esta persona..."
+            onkeydown="if(event.key==='Enter') enviarIA()">
+          <button class="ia-send" onclick="enviarIA()">Enviar</button>
+        </div>
+      </div>
+
+    </div><!-- screen-identificacion -->
+
+    <!-- ══ SCREEN: DASHBOARD ══════════════════════════ -->
+    <div class="screen" id="screen-dashboard">
+      <div style="margin-bottom:24px;">
+        <h2 style="font-family:'DM Serif Display',serif;font-size:28px;margin-bottom:4px;">Dashboard</h2>
+        <p style="color:var(--text-sub);font-size:14px;">Resumen de accesos e inclusión</p>
+      </div>
+
+      <div class="dashboard-grid" id="stats-grid">
+        <div class="stat-card">
+          <div class="stat-number" id="stat-total">0</div>
+          <div class="stat-label">Accesos totales</div>
+          <div class="stat-delta">↑ hoy</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-number" id="stat-personas">0</div>
+          <div class="stat-label">Personas únicas</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-number" id="stat-condiciones">0</div>
+          <div class="stat-label">Tipos de condición</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-number" id="stat-hoy">0</div>
+          <div class="stat-label">Accesos hoy</div>
+        </div>
+      </div>
+
+      <div class="charts-grid">
+        <div class="chart-card">
+          <div class="chart-title">Accesos por condición</div>
+          <canvas id="chart-condiciones" height="220"></canvas>
+        </div>
+        <div class="chart-card">
+          <div class="chart-title">Actividad reciente</div>
+          <canvas id="chart-actividad" height="220"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ SCREEN: HISTORIAL ═════════════════════════ -->
+    <div class="screen" id="screen-historial">
+      <div class="historial-header">
+        <h2 class="historial-title">Historial de accesos</h2>
+        <button class="btn-export" onclick="exportarCSV()">⬇ Exportar CSV</button>
+      </div>
+      <div class="historial-table-wrap">
+        <table class="historial-table">
+          <thead>
+            <tr>
+              <th>Fecha y hora</th>
+              <th>Código</th>
+              <th>Nombre</th>
+              <th>Condición</th>
+            </tr>
+          </thead>
+          <tbody id="historial-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ══ SCREEN: GUÍA DE COLORES ══════════════════ -->
+    <div class="screen" id="screen-colores">
+      <div style="margin-bottom:24px;">
+        <h2 style="font-family:'DM Serif Display',serif;font-size:28px;margin-bottom:4px;">Guía de colores SIRIIN</h2>
+        <p style="color:var(--text-sub);font-size:14px;">Sistema visual para identificación rápida de condiciones</p>
+      </div>
+      <div class="colores-grid" id="colores-grid"></div>
+    </div>
+
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ══════════════════════════════════════════════════
+// BASE DE DATOS LOCAL — perfiles de demo
+// ══════════════════════════════════════════════════
+const PERFILES = {
+  'SIRIIN001': {
+    nombre   : 'Laura Ospina',
+    condicion: 'Persona sorda',
+    detalle  : 'Laura se comunica en Lengua de Señas Colombiana (LSC). Prefiere comunicación escrita o visual. Al dirigirte a ella, hazlo de frente, con buena iluminación. Habla con claridad si hay intérprete. Evita gritar o exagerar los movimientos de boca.',
+    tags     : ['LSC', 'Comunicación visual', 'Intérprete de señas', 'Contacto visual'],
+    emoji    : '🧏‍♀️',
+    color    : '#0074D9',
+  },
+  'SIRIIN002': {
+    nombre   : 'Carlos Mendoza',
+    condicion: 'Persona ciega',
+    detalle  : 'Carlos utiliza bastón blanco y tiene un perro guía llamado Bruto. Cuando necesite orientación, ofrece tu brazo — no lo tomes del suyo. Anuncia tu presencia antes de acercarte. Describe verbalmente los espacios. Nunca muevas sus objetos personales sin avisarle.',
+    tags     : ['Bastón blanco', 'Perro guía', 'Audio-descripción', 'Orientación verbal'],
+    emoji    : '🦯',
+    color    : '#F5C518',
+  },
+  'SIRIIN003': {
+    nombre   : 'Tomás Vargas',
+    condicion: 'Persona con autismo',
+    detalle  : 'Tomás procesa mejor instrucciones paso a paso, una a la vez. Prefiere rutinas predecibles — avísale si va a haber cambios. Puede necesitar pausas en entornos con mucho estímulo sensorial. El contacto físico sin consentimiento previo puede generarle estrés. Su manera de relacionarse es diferente, no incorrecta.',
+    tags     : ['Instrucciones paso a paso', 'Rutinas claras', 'Bajo estímulo sensorial', 'Sin contacto inesperado'],
+    emoji    : '🧩',
+    color    : '#9B59B6',
+  },
+  'SIRIIN004': {
+    nombre   : 'María Fernanda Leal',
+    condicion: 'Movilidad reducida',
+    detalle  : 'María Fernanda utiliza silla de ruedas eléctrica. Verifica que los espacios tengan acceso por rampa y que las mesas estén a altura adecuada. Al hablar con ella, ubícate a su nivel — no te pongas de pie frente a ella durante conversaciones largas. Pregúntale antes de empujar su silla.',
+    tags     : ['Silla de ruedas', 'Acceso rampa', 'Altura adaptada', 'Autonomía de movimiento'],
+    emoji    : '♿',
+    color    : '#E74C3C',
+  },
+  'SIRIIN005': {
+    nombre   : 'Andrés Castillo',
+    condicion: 'Sordoceguera',
+    detalle  : 'Andrés tiene visión y audición residuales. Utiliza el sistema Lorm (escritura táctil en la palma). Su acompañante conoce el sistema. Habla directamente a Andrés, no a su acompañante. Usa frases cortas y espera respuesta antes de continuar. La paciencia es la herramienta más importante.',
+    tags     : ['Sistema Lorm', 'Acompañante intérprete', 'Comunicación táctil', 'Frases cortas'],
+    emoji    : '🤲',
+    color    : '#27AE60',
+  },
+  'SIRIIN006': {
+    nombre   : 'Valentina Ríos',
+    condicion: 'Persona con baja visión',
+    detalle  : 'Valentina conserva visión parcial. Usa lentes de alta graduación y ampliador de pantalla. Los documentos deben estar en fuente mínimo 18pt. Asegúrate de que el entorno esté bien iluminado sin reflejos. Pregúntale qué nivel de apoyo necesita — muchas personas con baja visión se desenvuelven con alta autonomía.',
+    tags     : ['Fuente grande', 'Buena iluminación', 'Ampliador de pantalla', 'Alta autonomía'],
+    emoji    : '👁️',
+    color    : '#F39C12',
+  },
+};
+
+// Sistema de colores SIRIIN
+const COLORES_SIRIIN = [
+  { nombre: 'Azul',         color: '#0074D9', icono: '🔵', condicion: 'Sordera',           desc: 'Persona sorda · Comunicación en LSC' },
+  { nombre: 'Amarillo',     color: '#F5C518', icono: '🟡', condicion: 'Discapacidad visual', desc: 'Persona ciega · Audio-descripción y orientación verbal' },
+  { nombre: 'Violeta',      color: '#9B59B6', icono: '🟣', condicion: 'Autismo / TEA',      desc: 'Instrucciones claras · Rutinas predecibles' },
+  { nombre: 'Verde',        color: '#27AE60', icono: '🟢', condicion: 'Sordoceguera',       desc: 'Comunicación táctil · Sistema Lorm' },
+  { nombre: 'Rojo',         color: '#E74C3C', icono: '🔴', condicion: 'Movilidad reducida', desc: 'Accesibilidad física · Rampas y espacios amplios' },
+  { nombre: 'Naranja',      color: '#E67E22', icono: '🟠', condicion: 'Discapacidad cognitiva', desc: 'Lenguaje sencillo · Pasos graduales' },
+  { nombre: 'Celeste',      color: '#2FBFDE', icono: '🩵', condicion: 'Psicosocial',        desc: 'Entorno tranquilo · Sin presiones' },
+  { nombre: 'Turquesa',     color: '#1ABC9C', icono: '🩴', condicion: 'Hipoacusia',         desc: 'Hablar de frente · Buena iluminación facial' },
+  { nombre: 'Ámbar',        color: '#F39C12', icono: '🌕', condicion: 'Baja visión',        desc: 'Fuente grande · Buena iluminación sin reflejos' },
+  { nombre: 'Rosa fuerte',  color: '#E91E8C', icono: '🌸', condicion: 'Trastorno del lenguaje', desc: 'Tiempo extra · Sin interrupciones' },
+  { nombre: 'Blanco',       color: '#B0B0B0', icono: '⚪', condicion: 'Discapacidad invisible', desc: 'Dolor crónico · Fibromialgia · Epilepsia' },
+  { nombre: 'Dorado',       color: '#C8A100', icono: '🌟', condicion: 'Neurodiversidad',    desc: 'TDAH · Dislexia · Discalculia' },
+];
+
+// Historial de accesos
+let historial = JSON.parse(localStorage.getItem('siriin_historial') || '[]');
+
+// Perfil activo actual
+let perfilActivo = null;
+let audioActivo  = true;
+let iaPensando   = false;
+let iaHistorial  = [];
+
+// ══════════════════════════════════════════════════
+// NAVEGACIÓN
+// ══════════════════════════════════════════════════
+function goTo(screen, btn) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('screen-' + screen).classList.add('active');
+  if (btn) btn.classList.add('active');
+  if (screen === 'dashboard')  renderDashboard();
+  if (screen === 'historial')  renderHistorial();
+  if (screen === 'colores')    renderColores();
+}
+
+// ══════════════════════════════════════════════════
+// CHIPS DE DEMO
+// ══════════════════════════════════════════════════
+function renderDemoChips() {
+  const cont = document.getElementById('demo-chips');
+  cont.innerHTML = '';
+  Object.entries(PERFILES).forEach(([codigo, p]) => {
+    const btn = document.createElement('button');
+    btn.className = 'demo-chip';
+    btn.textContent = p.emoji + ' ' + p.nombre.split(' ')[0];
+    btn.style.borderColor = p.color;
+    btn.onclick = () => mostrarPerfil(codigo);
+    cont.appendChild(btn);
+  });
+}
+
+// ══════════════════════════════════════════════════
+// MOSTRAR PERFIL
+// ══════════════════════════════════════════════════
+function mostrarPerfil(codigo) {
+  const p = PERFILES[codigo];
+  if (!p) { toast('Código no reconocido: ' + codigo); return; }
+
+  perfilActivo = { codigo, ...p };
+
+  // Color bar
+  document.getElementById('perfil-bar').style.background = p.color;
+
+  // Hero background
+  document.getElementById('perfil-hero-bg').style.background =
+    `linear-gradient(135deg, ${p.color}ee, ${p.color}99)`;
+
+  // Avatar
+  document.getElementById('perfil-avatar').textContent = p.emoji;
+  document.getElementById('perfil-avatar').style.background = 'rgba(255,255,255,0.2)';
+
+  // Info
+  document.getElementById('perfil-nombre').textContent = p.nombre;
+  document.getElementById('perfil-condicion-badge').style.background = 'rgba(255,255,255,0.2)';
+  document.getElementById('perfil-condicion-texto').textContent = p.condicion;
+  document.getElementById('perfil-code').textContent = codigo;
+
+  // Detalle
+  document.getElementById('perfil-detalle').textContent = p.detalle;
+
+  // Tags
+  const tagsEl = document.getElementById('perfil-tags');
+  tagsEl.innerHTML = p.tags.map(t =>
+    `<span class="perfil-tag">${t}</span>`
+  ).join('');
+
+  // Mostrar / ocultar
+  document.getElementById('perfil-waiting').style.display  = 'none';
+  document.getElementById('perfil-activo').style.display   = 'block';
+
+  // Audio
+  if (audioActivo) leerEnVoz(p);
+
+  // IA — contexto del perfil activo
+  const ctxMsg = `Perfil identificado: ${p.nombre} · ${p.condicion}. ${p.detalle}`;
+  iaHistorial = [{ role: 'system_context', content: ctxMsg }];
+  toast('Perfil cargado: ' + p.nombre);
+}
+
+// ══════════════════════════════════════════════════
+// VOZ
+// ══════════════════════════════════════════════════
+function leerEnVoz(p) {
+  if (!window.speechSynthesis) return;
+  speechSynthesis.cancel();
+
+  const texto = `Hola. Identificado: ${p.nombre}. Condición: ${p.condicion}. ${p.detalle}`;
+  const utterance = new SpeechSynthesisUtterance(texto);
+  utterance.lang  = 'es-ES';
+  utterance.rate  = 0.85;
+  utterance.pitch = 1;
+
+  const wave = document.getElementById('audio-wave');
+  wave.classList.add('playing');
+  utterance.onend = () => wave.classList.remove('playing');
+
+  setTimeout(() => {
+    const voces = speechSynthesis.getVoices();
+    utterance.voice = voces.find(v => v.lang === 'es-ES') || null;
+    speechSynthesis.speak(utterance);
+  }, 100);
+}
+
+function toggleVoz() {
+  if (!perfilActivo) { toast('Primero identifica una persona'); return; }
+  audioActivo = !audioActivo;
+  if (audioActivo) {
+    leerEnVoz(perfilActivo);
+  } else {
+    speechSynthesis.cancel();
+    document.getElementById('audio-wave').classList.remove('playing');
+  }
+  toast(audioActivo ? '🔊 Audio activado' : '🔇 Audio desactivado');
+}
+
+// ══════════════════════════════════════════════════
+// BÚSQUEDA MANUAL
+// ══════════════════════════════════════════════════
+function buscarManual() {
+  const codigo = document.getElementById('codigo-manual').value.trim().toUpperCase();
+  if (!codigo) return;
+  mostrarPerfil(codigo);
+  document.getElementById('codigo-manual').value = '';
+}
+
+// ══════════════════════════════════════════════════
+// REGISTRAR ACCESO
+// ══════════════════════════════════════════════════
+function registrarAcceso() {
+  if (!perfilActivo) { toast('Primero identifica una persona'); return; }
+  const reg = {
+    fecha    : new Date().toLocaleString('es-CO'),
+    codigo   : perfilActivo.codigo,
+    nombre   : perfilActivo.nombre,
+    condicion: perfilActivo.condicion,
+    color    : perfilActivo.color,
+  };
+  historial.push(reg);
+  localStorage.setItem('siriin_historial', JSON.stringify(historial));
+  toast('✓ Acceso registrado para ' + perfilActivo.nombre);
+}
+
+// ══════════════════════════════════════════════════
+// ASISTENTE IA
+// ══════════════════════════════════════════════════
+function scrollToIA() {
+  document.getElementById('ia-panel').scrollIntoView({ behavior: 'smooth' });
+  document.getElementById('ia-input').focus();
+}
+
+function preguntarIA(texto) {
+  document.getElementById('ia-input').value = texto;
+  enviarIA();
+}
+
+async function enviarIA() {
+  if (iaPensando) return;
+  const input = document.getElementById('ia-input');
+  const texto = input.value.trim();
+  if (!texto) return;
+
+  input.value = '';
+  agregarMsgChat('user', texto);
+
+  iaPensando = true;
+  document.getElementById('ia-thinking').classList.add('visible');
+  document.getElementById('ia-send').disabled = true;
+  document.getElementById('ia-input').disabled = true;
+
+  // Construir contexto del perfil activo
+  let contexto = 'Eres el asistente de SIRIIN — Sistema de Reconocimiento e Identificación Inclusiva del SENA Colombia. Tu rol es orientar al personal (guardas, instructores, coordinadores) sobre cómo atender con dignidad y eficacia a personas con discapacidad. Siempre responde en español colombiano. Sé concreto, empático y práctico. Máximo 4 oraciones.';
+
+  if (perfilActivo) {
+    contexto += ` PERFIL ACTIVO: ${perfilActivo.nombre} · ${perfilActivo.condicion}. ${perfilActivo.detalle}`;
+  } else {
+    contexto += ' No hay perfil activo en este momento. Responde de forma general sobre inclusión y atención a personas con discapacidad.';
+  }
+
+  // Construir mensajes
+  const mensajes = [
+    ...iaHistorial.filter(m => m.role !== 'system_context').slice(-6),
+    { role: 'user', content: texto }
+  ];
+
+  try {
+    // MODO DEMO: sin API key, respuesta simulada
+    const PROXY_URL = window.SIRIIN_PROXY_URL || null;
+
+    if (!PROXY_URL) {
+      // Respuesta demo sin API
+      await new Promise(r => setTimeout(r, 1200));
+      const respuestas = generarRespuestaDemo(texto, perfilActivo);
+      iaHistorial.push({ role: 'user', content: texto });
+      iaHistorial.push({ role: 'assistant', content: respuestas });
+      agregarMsgChat('bot', respuestas);
+    } else {
+      const resp = await fetch(PROXY_URL, {
+        method : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body   : JSON.stringify({
+          model    : 'claude-haiku-4-5',
+          max_tokens: 300,
+          system   : contexto,
+          messages : mensajes,
+        })
+      });
+      const data = await resp.json();
+      const respuesta = data.content?.[0]?.text || 'No pude responder. Intenta de nuevo.';
+      iaHistorial.push({ role: 'user', content: texto });
+      iaHistorial.push({ role: 'assistant', content: respuesta });
+      agregarMsgChat('bot', respuesta);
+    }
+  } catch (err) {
+    agregarMsgChat('bot', 'Error de conexión. En modo demo, conecto con respuestas locales.');
+  }
+
+  iaPensando = false;
+  document.getElementById('ia-thinking').classList.remove('visible');
+  document.getElementById('ia-send').disabled = false;
+  document.getElementById('ia-input').disabled = false;
+}
+
+// Respuestas demo cuando no hay API conectada
+function generarRespuestaDemo(pregunta, perfil) {
+  const q = pregunta.toLowerCase();
+  if (!perfil) {
+    return 'Estoy en modo demo sin perfil activo. Cuando identifiques a una persona con su carné QR, podré orientarte específicamente sobre cómo atenderla. En general: escucha antes de asumir, pregunta qué necesita, y trata a cada persona según su situación particular.';
+  }
+
+  const c = perfil.condicion.toLowerCase();
+
+  if (q.includes('comunicar') || q.includes('hablar')) {
+    if (c.includes('sorda')) return `Para comunicarte con ${perfil.nombre}, que es sorda, ubícate frente a ella con buena iluminación. Si no sabes LSC, usa texto escrito o gestos naturales. Nunca hables por encima de su cabeza — dirígete siempre a ella directamente.`;
+    if (c.includes('ciega')) return `Con ${perfil.nombre}, que es ciega, anuncia tu presencia diciendo tu nombre antes de hablar. Describe el entorno verbalmente: "a tu derecha hay una silla", "el escritorio está a dos pasos". La voz es tu principal herramienta.`;
+    if (c.includes('autismo')) return `Con ${perfil.nombre}, que tiene autismo, usa frases cortas y directas. Evita sarcasmos o metáforas — pueden confundirlo. Dale tiempo para procesar y responder. Un ambiente tranquilo facilita mucho la comunicación.`;
+    return `Para comunicarte con ${perfil.nombre}, lo más importante es preguntarle directamente cómo prefiere que te comuniques con ella. Cada persona con ${perfil.condicion} tiene sus propias preferencias. La autonomía comienza por la pregunta.`;
+  }
+
+  if (q.includes('no') && (q.includes('hacer') || q.includes('debo'))) {
+    if (c.includes('sorda')) return `Con ${perfil.nombre}: no hables exagerando los movimientos de boca, no grites, no finjas entender si no entiendes — pide que repita. Nunca hables con ella de espaldas ni en ambientes oscuros.`;
+    if (c.includes('movilidad')) return `Con ${perfil.nombre}: nunca empujes su silla sin pedirle permiso. No te apoyes en su silla — es una extensión de su cuerpo. No hables con otros sobre ella como si no estuviera presente.`;
+    return `Con ${perfil.nombre}, evita: asumir lo que necesita sin preguntar, hablar sobre ella a terceros como si no estuviera, y ofrecer ayuda de forma invasiva. La dignidad siempre primero.`;
+  }
+
+  if (q.includes('aprendizaje') || q.includes('clase') || q.includes('instructor')) {
+    if (c.includes('autismo')) return `Para apoyar el aprendizaje de ${perfil.nombre}: mantén una rutina clara en la clase, avisa los cambios con anticipación, usa materiales visuales y concretos. Si se estresa, ofrécele un espacio tranquilo para calmarse — no es indisciplina, es regulación.`;
+    if (c.includes('sorda')) return `Para ${perfil.nombre} en el aula: asegúrate de que el intérprete de señas tenga buena visibilidad. Comparte los materiales por escrito. Cuando escribas en el tablero, termina de escribir antes de hablar — no puede mirarte y leer al mismo tiempo.`;
+    return `Para apoyar el proceso de ${perfil.nombre}: primero pregúntale qué estrategias le funcionan. La persona es la mayor experta en sus propias necesidades. Documenta los ajustes que funcionan para compartirlos con otros instructores.`;
+  }
+
+  return `Sobre tu pregunta y el perfil de ${perfil.nombre} (${perfil.condicion}): el principio más importante es siempre preguntarle directamente qué necesita. La inclusión comienza con reconocer que cada persona conoce mejor que nadie sus propias necesidades. ¿Hay algo más específico que quieras saber?`;
+}
+
+function agregarMsgChat(tipo, texto) {
+  const chat = document.getElementById('ia-chat');
+  const msg  = document.createElement('div');
+  msg.className = `ia-msg ia-msg-${tipo === 'bot' ? 'bot' : 'user'}`;
+  msg.innerHTML = `
+    <div class="ia-msg-avatar">${tipo === 'bot' ? '🤖' : '👤'}</div>
+    <div class="ia-bubble">${texto}</div>
+  `;
+  chat.appendChild(msg);
+  chat.scrollTop = chat.scrollHeight;
+  document.getElementById('ia-thinking').classList.remove('visible');
+}
+
+// ══════════════════════════════════════════════════
+// QR SCANNER
+// ══════════════════════════════════════════════════
+function iniciarScanner() {
+  const scanner = new Html5QrcodeScanner('qr-reader', {
+    fps: 10,
+    qrbox: { width: 240, height: 240 },
+    rememberLastUsedCamera: true,
+  });
+  scanner.render((codigo) => {
+    scanner.clear();
+    mostrarPerfil(codigo.trim().toUpperCase());
+    setTimeout(() => iniciarScanner(), 3000);
+  });
+}
+
+// ══════════════════════════════════════════════════
+// DASHBOARD
+// ══════════════════════════════════════════════════
+function renderDashboard() {
+  const hoy = new Date().toLocaleDateString('es-CO');
+  const accesosHoy = historial.filter(r => r.fecha.startsWith(hoy)).length;
+  const personas   = new Set(historial.map(r => r.codigo)).size;
+  const condiciones= new Set(historial.map(r => r.condicion)).size;
+
+  document.getElementById('stat-total').textContent     = historial.length;
+  document.getElementById('stat-personas').textContent  = personas;
+  document.getElementById('stat-condiciones').textContent = condiciones;
+  document.getElementById('stat-hoy').textContent       = accesosHoy;
+
+  // Gráfico por condición
+  const conteo = {};
+  historial.forEach(r => conteo[r.condicion] = (conteo[r.condicion] || 0) + 1);
+
+  const ctx1 = document.getElementById('chart-condiciones').getContext('2d');
+  if (window._chart1) window._chart1.destroy();
+  window._chart1 = new Chart(ctx1, {
+    type: 'doughnut',
+    data: {
+      labels  : Object.keys(conteo),
+      datasets: [{
+        data  : Object.values(conteo),
+        backgroundColor: Object.keys(conteo).map(c => {
+          const p = Object.values(PERFILES).find(x => x.condicion === c);
+          return p ? p.color + 'CC' : '#95A5A6CC';
+        }),
+        borderWidth: 2,
+        borderColor: '#fff',
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { position: 'bottom', labels: { font: { family: 'DM Sans' }, padding: 16 } } }
+    }
+  });
+
+  // Gráfico actividad reciente (últimos 7 días)
+  const dias = [];
+  const counts = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const label = d.toLocaleDateString('es-CO', { weekday: 'short' });
+    const dateStr = d.toLocaleDateString('es-CO');
+    dias.push(label);
+    counts.push(historial.filter(r => r.fecha.startsWith(dateStr)).length);
+  }
+
+  const ctx2 = document.getElementById('chart-actividad').getContext('2d');
+  if (window._chart2) window._chart2.destroy();
+  window._chart2 = new Chart(ctx2, {
+    type: 'bar',
+    data: {
+      labels  : dias,
+      datasets: [{
+        label          : 'Accesos',
+        data           : counts,
+        backgroundColor: '#0074D9CC',
+        borderRadius   : 8,
+        borderSkipped  : false,
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales : {
+        y: { beginAtZero: true, ticks: { stepSize: 1 }, grid: { color: '#F0F0F0' } },
+        x: { grid: { display: false } }
+      }
+    }
+  });
+}
+
+// ══════════════════════════════════════════════════
+// HISTORIAL
+// ══════════════════════════════════════════════════
+function renderHistorial() {
+  const tbody = document.getElementById('historial-tbody');
+  if (!historial.length) {
+    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--text-light);padding:40px;">Sin registros aún — identifica personas y registra sus accesos</td></tr>';
+    return;
+  }
+  tbody.innerHTML = [...historial].reverse().map(r => `
+    <tr>
+      <td>${r.fecha}</td>
+      <td><code style="font-size:12px;background:var(--bg);padding:2px 6px;border-radius:4px;">${r.codigo}</code></td>
+      <td style="font-weight:500;">${r.nombre}</td>
+      <td><span class="condicion-pill" style="background:${r.color || '#95A5A6'};">${r.condicion}</span></td>
+    </tr>
+  `).join('');
+}
+
+function exportarCSV() {
+  if (!historial.length) { toast('Sin registros para exportar'); return; }
+  const header = 'Fecha,Codigo,Nombre,Condicion\n';
+  const rows   = historial.map(r => `${r.fecha},${r.codigo},${r.nombre},${r.condicion}`).join('\n');
+  const blob   = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
+  const url    = URL.createObjectURL(blob);
+  const a      = document.createElement('a');
+  a.href       = url;
+  a.download   = 'siriin_historial.csv';
+  a.click();
+  toast('CSV exportado');
+}
+
+// ══════════════════════════════════════════════════
+// GUÍA DE COLORES
+// ══════════════════════════════════════════════════
+function renderColores() {
+  const grid = document.getElementById('colores-grid');
+  grid.innerHTML = COLORES_SIRIIN.map(c => `
+    <div class="color-card" onclick="mostrarPerfilPorColor('${c.condicion}')">
+      <div class="color-swatch" style="background:${c.color};">
+        <span style="font-size:36px;">${c.icono}</span>
+      </div>
+      <div class="color-info">
+        <div class="color-name">${c.nombre} — ${c.condicion}</div>
+        <div class="color-desc">${c.desc}</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function mostrarPerfilPorColor(condicion) {
+  const entry = Object.entries(PERFILES).find(([, p]) => p.condicion === condicion);
+  if (entry) {
+    goTo('identificacion', document.querySelector('.nav-btn'));
+    setTimeout(() => mostrarPerfil(entry[0]), 200);
+  }
+}
+
+// ══════════════════════════════════════════════════
+// TOAST
+// ══════════════════════════════════════════════════
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+// ══════════════════════════════════════════════════
+// INIT
+// ══════════════════════════════════════════════════
+document.addEventListener('DOMContentLoaded', () => {
+  renderDemoChips();
+  renderColores();
+  iniciarScanner();
+});
+</script>
+</body>
+</html>
